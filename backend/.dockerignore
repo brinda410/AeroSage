@@ -1,16 +1,11 @@
-# Build context for deploy/Dockerfile (repository root)
+.venv
+__pycache__
+.pytest_cache
+.ruff_cache
+storage
+evals/results
+.env
+.env
+.env.*
 .git
-.github
-**/.env
-**/.env.*
-!.env.example
-**/node_modules
-**/dist
-**/.venv
-**/__pycache__
-**/.pytest_cache
-**/.ruff_cache
-backend/storage
-backend/evals/corpus
-backend/evals/results
 *.log

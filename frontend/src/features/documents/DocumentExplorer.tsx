@@ -1,7 +1,8 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { useDocuments } from "../../lib/useDocuments";
 import { api } from "../../lib/api";
-import { CATEGORY_LABELS, type DocumentRecord, type EvidenceTarget, type SearchResponse } from "../../lib/types";
+import { CATEGORY_LABELS, type EvidenceTarget, type SearchResponse } from "../../lib/types";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorBanner } from "../../components/ErrorBanner";
 import { StatusTag } from "../../components/StatusTag";
@@ -22,14 +23,13 @@ export function DocumentExplorer() {
   const [listWidth, setListWidth] = usePersistedNumber("aerosage.split.documents", 300, 220, 560);
   const { id } = useParams();
   const navigate = useNavigate();
-  const [docs, setDocs] = useState<DocumentRecord[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [q, setQ] = useState("");
   const [results, setResults] = useState<SearchResponse | null>(null);
   const [target, setTarget] = useState<EvidenceTarget | null>(null);
   const [searching, setSearching] = useState(false);
 
-  useEffect(() => { api.documents().then(setDocs).catch(setError); }, []);
+  const { docs } = useDocuments(setError);
   useEffect(() => {
     setResults(null);
     setTarget(id ? { documentId: id, page: 1 } : null);

@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
+import { useDocuments } from "../../lib/useDocuments";
 import { api } from "../../lib/api";
 import type { DocumentRecord, EvidenceTarget, Passage } from "../../lib/types";
 import { DocumentViewer } from "../documents/DocumentViewer";
@@ -15,7 +16,6 @@ interface Column {
 }
 
 export function Compare() {
-  const [docs, setDocs] = useState<DocumentRecord[] | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [question, setQuestion] = useState("");
   const [columns, setColumns] = useState<Column[] | null>(null);
@@ -23,9 +23,8 @@ export function Compare() {
   const [error, setError] = useState<unknown>(null);
   const [target, setTarget] = useState<EvidenceTarget | null>(null);
 
-  useEffect(() => {
-    api.documents().then((all) => setDocs(all.filter((d) => d.versions.some((v) => v.status === "ready")))).catch(setError);
-  }, []);
+  const { docs: all } = useDocuments(setError);
+  const docs = all?.filter((d) => d.versions.some((v) => v.status === "ready")) ?? null;
 
   const toggle = (id: string, on: boolean) =>
     setSelected((s) => (on ? (s.length < MAX_DOCS ? [...s, id] : s) : s.filter((x) => x !== id)));

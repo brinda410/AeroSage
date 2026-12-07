@@ -44,6 +44,17 @@ jobs:
             sleep 15
           done
           exit 1
+      - name: Check secrets
+        run: |
+          if [ -z "$EMAIL" ] || [ -z "$PASSWORD" ]; then
+            echo "::error::Add EVAL_EMAIL and EVAL_PASSWORD under Settings > Secrets and variables > Actions"; exit 1
+          fi
+          code=$(curl -s -o /tmp/login.json -w '%{http_code}' --max-time 120 -H 'Content-Type: application/json' \
+            -d "$(python -c 'import json,os;print(json.dumps({"email":os.environ["EMAIL"],"password":os.environ["PASSWORD"]}))')" \
+            "$API/api/auth/token")
+          if [ "$code" != "200" ]; then
+            echo "::error::Sign-in to $API failed with HTTP $code. Check EVAL_EMAIL and EVAL_PASSWORD match an account on the site."; exit 1
+          fi
       - name: Load corpus
         if: inputs.step == 'load-corpus'
         run: python -m evals.fetch_corpus --api "$API" --email "$EMAIL" --password "$PASSWORD" --pace 20

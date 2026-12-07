@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { useDocuments } from "../../lib/useDocuments";
 import { api } from "../../lib/api";
-import type { AnswerPayload, Citation, DocumentRecord, EvidenceTarget, Message } from "../../lib/types";
+import type { AnswerPayload, Citation, EvidenceTarget, Message } from "../../lib/types";
 import { useVoice } from "../../lib/useVoice";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
@@ -27,7 +28,6 @@ export function ResearchWorkspace() {
   const [params, setParams] = useSearchParams();
   const conversationId = params.get("c");
   const [messages, setMessages] = useState<Message[]>([]);
-  const [docs, setDocs] = useState<DocumentRecord[] | null>(null);
   const [scope, setScope] = useState<string[]>(() => params.get("docs")?.split(",").filter(Boolean) ?? []);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState<string | null>(null);
@@ -44,9 +44,7 @@ export function ResearchWorkspace() {
     },
   });
 
-  useEffect(() => {
-    api.documents().then(setDocs).catch(setError);
-  }, []);
+  const { docs } = useDocuments(setError);
 
   useEffect(() => {
     if (!conversationId) {
