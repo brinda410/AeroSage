@@ -168,8 +168,10 @@ def backfill_embeddings(db: Session) -> bool:
     global _primary_paused_until, _backup_paused_until
     did_work = False
     if get_settings().backup_embedding != "none" and time.monotonic() >= _backup_paused_until:
+        # One provider request per commit, so a refusal halfway never throws away vectors already paid for.
+        size = getattr(get_backup_embedder(), "batch_size", 256)
         rows = db.execute(select(Chunk.id, Chunk.heading, Chunk.text).where(Chunk.embedding_local.is_(None))
-                          .order_by(Chunk.id).limit(256)).all()
+                          .order_by(Chunk.id).limit(size)).all()
         if rows:
             try:
                 vecs = get_backup_embedder().embed_documents(_inputs(rows))  # type: ignore[union-attr]

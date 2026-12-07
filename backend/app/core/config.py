@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     backup_embedding_model: str = "BAAI/bge-small-en-v1.5"
     backup_embedding_base_url: str | None = None  # e.g. https://api.cohere.ai/compatibility/v1
     backup_embedding_api_key: str | None = None
+    backup_embedding_inputs_per_minute: int | None = None  # throttle for free tiers, e.g. 300 on a Cohere trial key
     backup_embedding_cache: Path | None = None  # where the model files live (baked into the Docker image)
     rerank_model: str | None = None  # e.g. BAAI/bge-reranker-base; requires sentence-transformers
     chunk_words: int = 160

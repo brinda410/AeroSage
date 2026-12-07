@@ -219,13 +219,13 @@ def get_backup_embedder() -> Embedder | None:
         return FastEmbedder(s.backup_embedding_model, str(s.backup_embedding_cache) if s.backup_embedding_cache else None)
     if s.backup_embedding == "openai":
         hosted = OpenAIEmbedder(s.backup_embedding_model, s.backup_embedding_base_url, s.backup_embedding_api_key,
-                                batch_size=64)
+                                batch_size=64, inputs_per_minute=s.backup_embedding_inputs_per_minute)
         hosted.name = f"hosted:{s.backup_embedding_model}"
         if "cohere" in (s.backup_embedding_base_url or ""):
             # Cohere's OpenAI-compatible endpoint has no `dimensions`; skip the refused first call (trial keys
             # count every call) and truncate the Matryoshka vector instead.
             hosted._send_dimensions = False
-            hosted.batch_size = 96  # Cohere's per-call maximum: fewer calls per document
+            hosted.batch_size = min(96, s.backup_embedding_inputs_per_minute or 96)  # Cohere's per-call maximum
         hosted.max_rate_limit_waits = 1
         hosted.client = hosted.client.with_options(max_retries=1, timeout=30)
         return hosted
