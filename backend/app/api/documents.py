@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import re
+import threading
 import unicodedata
 import uuid
 from typing import Literal
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -62,6 +64,9 @@ def _own_version(doc: Document, version_id: uuid.UUID | None) -> DocumentVersion
     raise AppError(404, "not_found", "Version not found.")
 
 
+_UPLOAD_SLOT = threading.Lock()
+
+
 @router.post("", response_model=VersionOut, status_code=202)
 async def upload(
     file: UploadFile = File(...),
@@ -84,8 +89,14 @@ async def upload(
         parts = urlsplit(source_url)
         if parts.scheme not in ("http", "https") or not parts.netloc or parts.username or parts.password:
             raise AppError(422, "invalid_source_url", "Source URL must be a plain http(s) address.")
-    return register_upload(db, user.id, data, safe_filename(file.filename), category, clean_text(title),
-                           document_id, source_url)
+    # Validation, hashing and storing a large PDF is slow CPU and I/O work. Run it off the event loop so health
+    # checks and other requests keep being answered, and one upload at a time so memory stays bounded.
+    def _register() -> DocumentVersion:
+        with _UPLOAD_SLOT:
+            return register_upload(db, user.id, data, safe_filename(file.filename), category, clean_text(title),
+                                   document_id, source_url)
+
+    return await run_in_threadpool(_register)
 
 
 @router.get("", response_model=list[DocumentOut])
