@@ -1,0 +1,103 @@
+/* Engineering palette: slate panels, sky-blue actions, brass for evidence. */
+:root {
+  --font-display: "Chakra Petch", "Segoe UI", sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", monospace;
+
+  --fs-xs: 0.72rem;
+  --fs-sm: 0.82rem;
+  --fs-md: 0.94rem;
+  --fs-lg: 1.12rem;
+  --fs-xl: 1.5rem;
+  --fs-display: 2rem;
+  --lh-body: 1.55;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --rail-width: 232px;
+  --strip-height: 40px;
+  --t-fast: 120ms;
+  --t-med: 200ms;
+  --t-slow: 280ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+:root[data-theme="dark"] {
+  /* deep space: near-black void, panels only slightly lifted */
+  --bg: #05070d;
+  --rail-bg: #080b14;
+  --surface-1: #0a0e18;
+  --card: #0e1320;
+  --surface-2: #141a2a;
+  --surface-3: #1b2236;
+  --glass: rgba(14, 19, 32, 0.72);
+  --line: #161d2c;
+  --line-strong: #232c40;
+  --text: #eef3fb;
+  --text-2: #b6c2d6;
+  --text-3: #8391a8;
+  --secondary: #8ca9c4;
+  --accent: #6cc4ff;
+  --accent-ink: #03101c;
+  --accent-wash: rgba(108, 196, 255, 0.12);
+  --gold: #e2ad4b;
+  --ref: #e2ad4b;
+  --ref-wash: rgba(226, 173, 75, 0.12);
+  --ok: #6cc59a;
+  --warn: #e2ad4b;
+  --fail: #ef6b5b;
+  --highlight: rgba(226, 173, 75, 0.3);
+  --scrim: rgba(2, 3, 7, 0.7);
+  --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 1px 2px rgba(0, 0, 0, 0.5), 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 4px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(108, 196, 255, 0.08);
+  --card-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0) 55%);
+  --grid: rgba(120, 170, 230, 0.05);
+  --glow: transparent;
+  --glow-gold: transparent;
+  --thumb: #1f2840;
+  --thumb-hover: #34436a;
+}
+
+:root[data-theme="light"] {
+  --bg: #f3f6f9;
+  --rail-bg: #e9eef3;
+  --surface-1: #eef2f6;
+  --card: #ffffff;
+  --surface-2: #e3e9ef;
+  --surface-3: #d8e0e8;
+  --line: #dbe3ea;
+  --line-strong: #c3cfda;
+  --text: #111820;
+  --text-2: #374757;
+  --text-3: #5c6c7c;
+  --secondary: #4f6a84;
+  --accent: #1f6fb5;
+  --accent-ink: #ffffff;
+  --accent-wash: rgba(31, 111, 181, 0.1);
+  --gold: #94650c;
+  --ref: #94650c;
+  --ref-wash: rgba(148, 101, 12, 0.1);
+  --ok: #2e7d4f;
+  --warn: #94650c;
+  --fail: #b53a2b;
+  --highlight: rgba(217, 164, 65, 0.35);
+  --scrim: rgba(17, 24, 32, 0.35);
+  --shadow: 0 1px 2px rgba(17, 24, 32, 0.06), 0 6px 20px rgba(17, 24, 32, 0.06);
+  --shadow-hover: 0 2px 4px rgba(17, 24, 32, 0.08), 0 10px 28px rgba(17, 24, 32, 0.1);
+  --card-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0) 60%);
+  --grid: rgba(31, 111, 181, 0.07);
+  --glow: rgba(31, 111, 181, 0.08);
+  --glow-gold: rgba(148, 101, 12, 0.05);
+  --glass: rgba(255, 255, 255, 0.82);
+  --thumb: #c3cfda;
+  --thumb-hover: #8fa3b6;
+}

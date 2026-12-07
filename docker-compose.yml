@@ -1,0 +1,54 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: aerosage
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: aerosage
+    volumes: [pgdata:/var/lib/postgresql/data]
+    # no ports: the database is reachable only from the api and worker containers
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aerosage"]
+      interval: 5s
+      retries: 20
+
+  api:
+    build: &backend
+      context: ./backend
+      args: { LOCAL_MODELS: "${AEROSAGE_LOCAL_MODELS:-1}", BACKUP_EMBEDDINGS: "${AEROSAGE_BACKUP_EMBEDDINGS:-1}" }
+    env_file: .env
+    environment:
+      AEROSAGE_DATABASE_URL: postgresql+psycopg://aerosage:${POSTGRES_PASSWORD}@db:5432/aerosage
+      AEROSAGE_OLLAMA_URL: ${AEROSAGE_OLLAMA_URL:-http://host.docker.internal:11434}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: [storage:/data]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health/ready')"]
+      interval: 10s
+      retries: 30
+
+  worker:
+    build: *backend
+    command: ["python", "-m", "app.ingestion.worker"]
+    security_opt: ["no-new-privileges:true"]
+    env_file: .env
+    environment:
+      AEROSAGE_DATABASE_URL: postgresql+psycopg://aerosage:${POSTGRES_PASSWORD}@db:5432/aerosage
+    volumes: [storage:/data]
+    depends_on:
+      api: { condition: service_healthy }
+
+  web:
+    build: ./frontend
+    # bound to this computer only; change to "8080:80" to share on your network
+    ports: ["127.0.0.1:8080:80"]
+    security_opt: ["no-new-privileges:true"]
+    depends_on: [api]
+
+volumes:
+  pgdata:
+  storage:
