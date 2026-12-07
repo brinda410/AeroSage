@@ -66,6 +66,8 @@ class Settings(BaseSettings):
     worker_max_attempts: int = 3
     # A processing job whose heartbeat is older than this is treated as interrupted (worker killed or restarted).
     worker_lease_minutes: int = 10
+    # One worker per deployment: on start, jobs a previous run left in `processing` go straight back to the queue.
+    worker_reclaim_on_start: bool = True
 
     @field_validator("database_url")
     @classmethod

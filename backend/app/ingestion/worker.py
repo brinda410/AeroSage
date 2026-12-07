@@ -49,6 +49,23 @@ def claim_next(db: Session) -> DocumentVersion | None:
     return version
 
 
+def reclaim_orphans(db: Session, started: datetime) -> int:
+    """At startup, jobs left in `processing` by a previous run of this worker (a restart or a crash) are put back
+    in the queue right away instead of waiting out the lease. Only safe with one worker, which is how AEROSAGE is
+    deployed; turn it off with AEROSAGE_WORKER_RECLAIM_ON_START=false when running several."""
+    orphaned = (DocumentVersion.status == VersionStatus.processing) & or_(
+        DocumentVersion.locked_at.is_(None), DocumentVersion.locked_at < started)
+    out_of_tries = DocumentVersion.attempts >= get_settings().worker_max_attempts
+    db.execute(update(DocumentVersion).where(orphaned, out_of_tries)
+               .values(status=VersionStatus.failed, error=INTERRUPTED, locked_at=None))
+    result = db.execute(update(DocumentVersion).where(orphaned, ~out_of_tries)
+                        .values(status=VersionStatus.queued, locked_at=None))
+    db.commit()
+    if result.rowcount:
+        log(logger, "orphaned jobs requeued", logging.WARNING, count=result.rowcount)
+    return result.rowcount
+
+
 def reap_stalled(db: Session) -> int:
     """Marks interrupted jobs that have used up their attempts as failed, so they can be retried or deleted."""
     now = datetime.now(UTC)
@@ -136,6 +153,12 @@ def loop(stop: threading.Event | None = None) -> None:
     log(logger, "worker started")
     stop = stop or threading.Event()
     SessionLocal = get_sessionmaker()
+    if get_settings().worker_reclaim_on_start:
+        try:
+            with SessionLocal() as db:
+                reclaim_orphans(db, datetime.now(UTC))
+        except Exception:
+            logger.exception("could not requeue orphaned jobs")
     while not stop.is_set():
         try:
             with SessionLocal() as db:

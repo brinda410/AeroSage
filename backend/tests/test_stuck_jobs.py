@@ -107,3 +107,20 @@ def test_heartbeat_refreshes_the_lease_during_long_jobs(client, auth, monkeypatc
     with get_sessionmaker()() as db:
         locked_at = db.get(DocumentVersion, vid).locked_at
     assert locked_at > old + timedelta(hours=1)
+
+
+def test_restart_requeues_jobs_left_processing(client, auth):
+    vid = upload(client, auth, make_pdf(AD_PAGES)).json()["id"]
+    _set(vid, status=VersionStatus.processing, attempts=1, locked_at=datetime.now(UTC) - timedelta(seconds=30))
+    with get_sessionmaker()() as db:
+        assert worker.reclaim_orphans(db, datetime.now(UTC)) == 1
+    v = _version(client, auth)[1]
+    assert v["status"] == "queued" and v["attempts"] == 1
+
+
+def test_restart_fails_orphans_that_are_out_of_attempts(client, auth):
+    vid = upload(client, auth, make_pdf(AD_PAGES)).json()["id"]
+    _set(vid, status=VersionStatus.processing, attempts=3, locked_at=datetime.now(UTC) - timedelta(seconds=30))
+    with get_sessionmaker()() as db:
+        assert worker.reclaim_orphans(db, datetime.now(UTC)) == 0
+    assert _version(client, auth)[1]["status"] == "failed"

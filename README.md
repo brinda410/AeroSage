@@ -4,9 +4,11 @@ A research workstation for aviation safety and maintenance documentation.
 
 AEROSAGE ingests PDFs such as Airworthiness Directives, 14 CFR parts, NTSB reports and maintenance references, and keeps page-level provenance for everything it extracts. Retrieval combines full-text search, vector search and exact matching on aviation identifiers. Answers are built from statements that quote their sources; each quote is checked against the stored page text before it is shown, so every citation opens the page it came from with the passage highlighted. You can ask questions by typing or by voice, and follow-up questions keep the context of the investigation.
 
+**Live demo:** https://aerosage-liom.onrender.com (free hosting: the first visit after a quiet spell takes about a minute to wake up).
+
 Answers are research support drawn from the indexed documents. They are not maintenance instructions or regulatory approval.
 
-[![ci](https://github.com/YOUR_USERNAME/aerosage/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR_USERNAME/aerosage/actions/workflows/ci.yml)
+[![ci](https://github.com/brinda410/AeroSage/actions/workflows/ci.yml/badge.svg)](https://github.com/brinda410/AeroSage/actions/workflows/ci.yml)
 
 ## What it does
 
