@@ -41,8 +41,12 @@ class Settings(BaseSettings):
     embedding_inputs_per_minute: int | None = None  # throttle for free tiers, e.g. 90 on Gemini free
     # Backup embeddings: a local ONNX model that never hits a quota. Every chunk gets a backup vector in its
     # own column, so the two vector spaces are never mixed; the primary (e.g. Gemini) vectors fill in when possible.
-    backup_embedding: Literal["none", "fastembed"] = "none"
+    # "openai" = a second hosted service with an OpenAI-compatible /embeddings endpoint (e.g. Cohere), for hosts
+    # with too little memory for the local model. Its vectors go in the backup column, never mixed with Gemini's.
+    backup_embedding: Literal["none", "fastembed", "openai"] = "none"
     backup_embedding_model: str = "BAAI/bge-small-en-v1.5"
+    backup_embedding_base_url: str | None = None  # e.g. https://api.cohere.ai/compatibility/v1
+    backup_embedding_api_key: str | None = None
     backup_embedding_cache: Path | None = None  # where the model files live (baked into the Docker image)
     rerank_model: str | None = None  # e.g. BAAI/bge-reranker-base; requires sentence-transformers
     chunk_words: int = 160

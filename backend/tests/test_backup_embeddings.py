@@ -135,6 +135,75 @@ def test_without_a_backup_a_rejected_api_key_still_makes_the_document_searchable
     assert v["status"] == "ready" and v["extracted_metadata"]["primary_embeddings"] == "pending"
 
 
+def test_after_a_refusal_the_next_upload_skips_the_provider(client, auth, drain_worker, monkeypatch):
+    calls = []
+
+    class Counting(OutOfQuota):
+        def embed_documents(self, texts):
+            calls.append(len(texts))
+            return super().embed_documents(texts)
+
+    monkeypatch.setattr(pipeline, "get_embedder", lambda: Counting())
+    _upload(client, auth)
+    drain_worker()
+    _upload(client, auth, text="Second document about landing gear wear limits.")
+    drain_worker()
+    assert len(calls) == 1  # the second document did not wait on a provider that just refused
+    statuses = [d["versions"][0]["status"] for d in client.get("/api/documents", headers=auth).json()]
+    assert statuses == ["ready", "ready"]
+
+
+def test_rate_limited_embedder_never_sleeps():
+    import httpx
+    import openai
+
+    from app.retrieval.embeddings import EmbeddingRateLimitError, OpenAIEmbedder
+
+    e = OpenAIEmbedder("m", "https://example.invalid/v1", "k")
+    e.max_rate_limit_waits = 1
+    slept = []
+    e.sleep = slept.append
+
+    def refuse(batch):
+        req = httpx.Request("POST", "https://example.invalid/v1/embeddings")
+        raise openai.RateLimitError("Resource exhausted", response=httpx.Response(429, request=req), body=None)
+
+    e._create = refuse
+    with pytest.raises(EmbeddingRateLimitError):
+        e.embed_documents(["a"])
+    assert slept == []
+
+
+def test_a_hosted_backup_that_refuses_does_not_fail_the_upload(client, auth, drain_worker, monkeypatch):
+    monkeypatch.setattr(get_settings(), "backup_embedding", "openai")
+    monkeypatch.setattr(pipeline, "get_backup_embedder", lambda: OutOfQuota())
+    monkeypatch.setattr(pipeline, "get_embedder", lambda: OutOfQuota())
+    _upload(client, auth)
+    drain_worker()
+    v = client.get("/api/documents", headers=auth).json()[0]["versions"][0]
+    assert v["status"] == "ready"
+    assert all(e is None and lv is None for e, lv in _chunks())
+
+
+def test_hosted_backup_is_built_from_settings(monkeypatch):
+    from app.retrieval import embeddings
+
+    s = get_settings()
+    monkeypatch.setattr(s, "backup_embedding", "openai")
+    monkeypatch.setattr(s, "backup_embedding_model", "jina-embeddings-v3")
+    monkeypatch.setattr(s, "backup_embedding_base_url", "https://api.jina.ai/v1")
+    monkeypatch.setattr(s, "backup_embedding_api_key", "test-key")
+    embeddings.get_backup_embedder.cache_clear()
+    try:
+        b = embeddings.get_backup_embedder()
+        assert b.name == "hosted:jina-embeddings-v3" and b.max_rate_limit_waits == 1 and b._send_dimensions
+        monkeypatch.setattr(s, "backup_embedding_base_url", "https://api.cohere.ai/compatibility/v1")
+        embeddings.get_backup_embedder.cache_clear()
+        assert embeddings.get_backup_embedder()._send_dimensions is False
+    finally:
+        embeddings.get_backup_embedder.cache_clear()
+
+
 def test_daily_quota_errors_are_recognised():
     assert is_daily_quota(RuntimeError("Quota exceeded for metric: embed_content_free_tier_requests_per_day"))
     assert is_daily_quota(RuntimeError("EmbedContentRequestsPerDayPerProject"))

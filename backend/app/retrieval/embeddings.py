@@ -217,6 +217,18 @@ def get_backup_embedder() -> Embedder | None:
     s = get_settings()
     if s.backup_embedding == "fastembed":
         return FastEmbedder(s.backup_embedding_model, str(s.backup_embedding_cache) if s.backup_embedding_cache else None)
+    if s.backup_embedding == "openai":
+        hosted = OpenAIEmbedder(s.backup_embedding_model, s.backup_embedding_base_url, s.backup_embedding_api_key,
+                                batch_size=64)
+        hosted.name = f"hosted:{s.backup_embedding_model}"
+        if "cohere" in (s.backup_embedding_base_url or ""):
+            # Cohere's OpenAI-compatible endpoint has no `dimensions`; skip the refused first call (trial keys
+            # count every call) and truncate the Matryoshka vector instead.
+            hosted._send_dimensions = False
+            hosted.batch_size = 96  # Cohere's per-call maximum: fewer calls per document
+        hosted.max_rate_limit_waits = 1
+        hosted.client = hosted.client.with_options(max_retries=1, timeout=30)
+        return hosted
     return None
 
 
@@ -228,9 +240,10 @@ def get_embedder() -> Embedder:
     if s.embedding_provider == "openai":
         embedder = OpenAIEmbedder(s.embedding_model, s.embedding_base_url, s.embedding_api_key,
                                   s.embedding_batch_size, s.embedding_inputs_per_minute)
-        # Don't stall ingestion waiting on the provider: after a few waits the document is stored without
-        # vectors (searchable by keyword and identifier) and the worker adds them when the quota allows.
-        embedder.max_rate_limit_waits = 3
+        # Never sleep on a 429 in the worker thread: one attempt, and on refusal the document is stored without
+        # vectors (searchable by keyword and identifier) and the worker adds them when the provider allows.
+        embedder.max_rate_limit_waits = 1
+        embedder.client = embedder.client.with_options(max_retries=0)
         return embedder
     if s.embedding_provider == "local":
         return LocalEmbedder(s.embedding_model)

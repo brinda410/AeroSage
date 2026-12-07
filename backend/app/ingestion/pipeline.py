@@ -88,20 +88,35 @@ def process_version(db: Session, version: DocumentVersion) -> None:
     spans = chunk_pages(pages, s.chunk_words, s.chunk_overlap_words)
     texts = [pages[sp.page_number - 1][sp.start:sp.end] for sp in spans]
     embed_inputs = [f"{sp.heading}\n{t}" if sp.heading else t for sp, t in zip(spans, texts, strict=True)]
+    global _primary_paused_until, _backup_paused_until
     backup = get_backup_embedder()
-    local_vectors = backup.embed_documents(embed_inputs) if backup else [None] * len(embed_inputs)
-    try:
-        vectors = get_embedder().embed_documents(embed_inputs)
-        primary_status = "complete"
-    except Exception as e:
-        if backup is None and not isinstance(e, _PROVIDER_ERRORS):
-            raise
-        # The embedding service refused (quota, rate limit, bad key, outage): store the document anyway. It is
-        # searchable by full text and identifier (and the backup vectors, if configured) now; the worker adds the
-        # primary vectors once the service accepts requests again.
-        log(logger, "primary embeddings deferred", logging.WARNING, version_id=str(version.id),
-            error=f"{type(e).__name__}: {str(e)[:200]}")
+    local_vectors: list = [None] * len(embed_inputs)
+    if backup and time.monotonic() >= _backup_paused_until:
+        try:
+            local_vectors = backup.embed_documents(embed_inputs)
+        except Exception as e:  # a hosted backup can refuse too; the idle worker fills these in later
+            _backup_paused_until = time.monotonic() + _pause_for(e)
+            log(logger, "backup embeddings deferred", logging.WARNING, version_id=str(version.id),
+                error=f"{type(e).__name__}: {str(e)[:200]}")
+    embedder = get_embedder()
+    batch = getattr(embedder, "batch_size", None)
+    if time.monotonic() < _primary_paused_until or (batch and len(embed_inputs) > batch):
+        # The provider refused recently, or the document needs several rate-limited requests. Don't make the
+        # upload wait: store it now (searchable by full text and identifier) and let the idle worker add the
+        # vectors afterwards.
         vectors, primary_status = [None] * len(embed_inputs), "pending"
+    else:
+        try:
+            vectors = embedder.embed_documents(embed_inputs)
+            primary_status = "complete"
+        except Exception as e:
+            if backup is None and not isinstance(e, _PROVIDER_ERRORS):
+                raise
+            # The embedding service refused (quota, rate limit, bad key, outage): store the document anyway.
+            _primary_paused_until = time.monotonic() + _pause_for(e)
+            log(logger, "primary embeddings deferred", logging.WARNING, version_id=str(version.id),
+                error=f"{type(e).__name__}: {str(e)[:200]}")
+            vectors, primary_status = [None] * len(embed_inputs), "pending"
     db.add_all(
         Chunk(version_id=version.id, page_number=sp.page_number, start_char=sp.start, end_char=sp.end,
               heading=sp.heading, text=t, identifiers=extract_identifiers(t), embedding=v, embedding_local=lv)
@@ -134,6 +149,12 @@ def process_version(db: Session, version: DocumentVersion) -> None:
 _primary_paused_until = 0.0
 _backup_paused_until = 0.0
 BACKFILL_PAUSE_SECONDS = 15 * 60
+RATE_LIMIT_PAUSE_SECONDS = 2 * 60
+
+
+def _pause_for(err: Exception) -> float:
+    """A per-minute limit clears quickly; a daily quota, a bad key or an outage does not."""
+    return RATE_LIMIT_PAUSE_SECONDS if isinstance(err, EmbeddingRateLimitError) else BACKFILL_PAUSE_SECONDS
 
 
 def _inputs(rows) -> list[str]:
@@ -153,7 +174,7 @@ def backfill_embeddings(db: Session) -> bool:
             try:
                 vecs = get_backup_embedder().embed_documents(_inputs(rows))  # type: ignore[union-attr]
             except Exception as e:  # e.g. model files missing; don't retry every poll
-                _backup_paused_until = time.monotonic() + BACKFILL_PAUSE_SECONDS
+                _backup_paused_until = time.monotonic() + _pause_for(e)
                 log(logger, "backup embedding backfill paused", logging.WARNING, error=f"{type(e).__name__}: {str(e)[:200]}")
                 return did_work
             db.execute(update(Chunk), [{"id": r.id, "embedding_local": v} for r, v in zip(rows, vecs, strict=True)])
@@ -166,7 +187,7 @@ def backfill_embeddings(db: Session) -> bool:
             try:
                 vecs = get_embedder().embed_documents(_inputs(rows))
             except Exception as e:
-                _primary_paused_until = time.monotonic() + BACKFILL_PAUSE_SECONDS
+                _primary_paused_until = time.monotonic() + _pause_for(e)
                 log(logger, "primary embedding backfill paused", logging.WARNING, error=f"{type(e).__name__}: {str(e)[:200]}")
                 return did_work
             db.execute(update(Chunk), [{"id": r.id, "embedding": v} for r, v in zip(rows, vecs, strict=True)])

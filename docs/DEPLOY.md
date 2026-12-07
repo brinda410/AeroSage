@@ -8,7 +8,7 @@ AEROSAGE runs as **one Docker web service on Render's free plan**, with **Postgr
 | Postgres + pgvector | Neon | 1 GB per project, and it scales to zero when idle. The 20-document corpus fits comfortably. |
 | Answers | Groq (free key), with Gemini as the backup | Groq answers first because its free tier allows far more requests per day. If Groq refuses or is down, Gemini answers. |
 | Embeddings | Google Gemini API (free key) | Daily and per-minute quotas. If Gemini refuses (quota, bad key, outage), uploads still finish and are searchable by full text and identifier; the vectors are added when Gemini accepts requests again. |
-| Local backup embeddings | Off on the free plan (`AEROSAGE_BACKUP_EMBEDDING=none`) | The bge-small model is in the image, but loading it does not fit in 512 MB next to PDF parsing. |
+| Backup embeddings | Cohere trial key (free, no card) | A second vector for every passage, from a different company, so vector search keeps working when Gemini's daily quota is used up. The trial key allows 1,000 calls a month, resetting monthly, Each call embeds up to 96 passages, so the 20-document corpus takes about 40 calls, and each search uses one more. The local bge-small model is in the image too, but it does not fit in 512 MB next to PDF parsing. |
 
 Render's own free Postgres is deleted after 30 days, which is why the database is on Neon instead.
 
@@ -45,6 +45,10 @@ Render's own free Postgres is deleted after 30 days, which is why the database i
       | `AEROSAGE_EMBEDDING_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai/` |
       | `AEROSAGE_EMBEDDING_API_KEY` | your Gemini key |
       | `AEROSAGE_EMBEDDING_INPUTS_PER_MINUTE` | `90` |
+      | `AEROSAGE_BACKUP_EMBEDDING` | `openai` |
+      | `AEROSAGE_BACKUP_EMBEDDING_MODEL` | `embed-v4.0` |
+      | `AEROSAGE_BACKUP_EMBEDDING_BASE_URL` | `https://api.cohere.ai/compatibility/v1` |
+      | `AEROSAGE_BACKUP_EMBEDDING_API_KEY` | your Cohere trial key from [dashboard.cohere.com/api-keys](https://dashboard.cohere.com/api-keys) |
 
       Paste keys with no spaces or quotes around them. Never put them in the repository.
    6. Click **Deploy Web Service**. The first build takes a few minutes.

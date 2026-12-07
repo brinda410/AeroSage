@@ -38,6 +38,9 @@ def clean_tables():
     limiter.reset()
     from app.retrieval import search as search_mod
     search_mod._vector_down_until = 0.0  # a failed query embedding in one test must not skip vectors in the next
+    from app.ingestion import pipeline as pipeline_mod
+    pipeline_mod._primary_paused_until = 0.0
+    pipeline_mod._backup_paused_until = 0.0
     yield
 
 

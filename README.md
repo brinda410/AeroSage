@@ -4,7 +4,7 @@ A research workstation for aviation safety and maintenance documentation.
 
 AEROSAGE ingests PDFs such as Airworthiness Directives, 14 CFR parts, NTSB reports and maintenance references, and keeps page-level provenance for everything it extracts. Retrieval combines full-text search, vector search and exact matching on aviation identifiers. Answers are built from statements that quote their sources; each quote is checked against the stored page text before it is shown, so every citation opens the page it came from with the passage highlighted. You can ask questions by typing or by voice, and follow-up questions keep the context of the investigation.
 
-**Live demo:** https://aerosage-liom.onrender.com (free hosting: the first visit after a quiet spell takes about a minute to wake up).
+**Live demo:** https://aerosage-render.onrender.com (free hosting: the first visit after a quiet spell takes about a minute to wake up).
 
 Answers are research support drawn from the indexed documents. They are not maintenance instructions or regulatory approval.
 
@@ -148,7 +148,7 @@ All settings are environment variables prefixed `AEROSAGE_` (see `.env.example` 
 | `AEROSAGE_EMBEDDED_WORKER` | `false` | `true` runs ingestion inside the API process (single-service hosting) |
 | `AEROSAGE_STATIC_DIR` | unset | folder of the built web app for the API to serve (single-service hosting) |
 | `AEROSAGE_LLM_PROVIDER` / `AEROSAGE_LLM_MODEL` | `ollama` / `llama3.1:8b` | answer generation |
-| `AEROSAGE_BACKUP_EMBEDDING` | `none` | `fastembed` gives every passage a second vector from a local model (`AEROSAGE_BACKUP_EMBEDDING_MODEL`, default BAAI/bge-small-en-v1.5 on ONNX Runtime). Uploads then finish and stay searchable when the hosted embedding quota is used up, and hosted vectors are filled in later by the worker |
+| `AEROSAGE_BACKUP_EMBEDDING` | `none` | `fastembed` gives every passage a second vector from a local model (`AEROSAGE_BACKUP_EMBEDDING_MODEL`, default BAAI/bge-small-en-v1.5 on ONNX Runtime). Uploads then finish and stay searchable when the hosted embedding quota is used up, and hosted vectors are filled in later by the worker. `openai` uses a second hosted service instead (any OpenAI-compatible `/embeddings` endpoint, e.g. Cohere), set with `AEROSAGE_BACKUP_EMBEDDING_BASE_URL` and `AEROSAGE_BACKUP_EMBEDDING_API_KEY`, for hosts with too little memory for the local model |
 | `AEROSAGE_LLM_FALLBACK_*` | unset | backup LLM (provider, model, base URL, key) used automatically when the main one is rate-limited, out of quota or down; e.g. Groq's free tier |
 | `AEROSAGE_LLM_BASE_URL`, `AEROSAGE_EMBEDDING_BASE_URL` | unset | point the `openai` provider at any OpenAI-compatible API (Gemini, Groq); see `.env.example` |
 | `AEROSAGE_MAX_UPLOAD_MB` | `40` | upload limit |
