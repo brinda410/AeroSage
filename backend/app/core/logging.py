@@ -30,7 +30,7 @@ def _secret_values() -> list[str]:
     from app.core.config import get_settings
 
     s = get_settings()
-    values = [s.jwt_secret, s.llm_api_key, s.embedding_api_key, s.llm_fallback_api_key, s.backup_embedding_api_key]
+    values = [s.jwt_secret, s.llm_api_key, s.embedding_api_key, s.llm_fallback_api_key, s.backup_embedding_api_key, s.rerank_api_key]
     password = s.database_url.split("://", 1)[-1].split("@", 1)[0].partition(":")[2]
     values.append(password)
     return [v for v in values if v and len(v) >= 6]

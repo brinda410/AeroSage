@@ -50,6 +50,12 @@ class Settings(BaseSettings):
     backup_embedding_inputs_per_minute: int | None = None  # throttle for free tiers, e.g. 300 on a Cohere trial key
     backup_embedding_cache: Path | None = None  # where the model files live (baked into the Docker image)
     rerank_model: str | None = None  # e.g. BAAI/bge-reranker-base; requires sentence-transformers
+    # "cohere" sends the top candidates to Cohere's hosted reranker (rerank_model e.g. rerank-v3.5) instead of
+    # running a cross-encoder locally; a refusal falls back to the fused order.
+    rerank_provider: str = "local"  # local | cohere
+    rerank_api_key: str | None = None
+    rerank_candidates: int = 30
+    rerank_calls_per_minute: int | None = None  # e.g. 10 on a Cohere trial key; searches wait their turn
     chunk_words: int = 160
     chunk_overlap_words: int = 30
     context_char_budget: int = 14000

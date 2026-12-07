@@ -115,21 +115,36 @@ Against the deployed site, the same steps run from GitHub Actions (**Actions →
 
 ### Measured results
 
-Run on 7 December 2026 against a local Docker install with the 20 corpus documents ingested. Retrieval used full text, the local bge-small-en-v1.5 vectors and identifier lookup, fused with RRF, k = 8. Answers came from the LLM set in the local `.env` (Gemini, with Groq as the fallback). The Gemini vector channel was left out because its free-tier quota had only embedded about half the passages, so these numbers do not include it.
+Run on 7 December 2026 against a local Docker install with the 20 corpus documents ingested (3,743 passages), k = 8. Retrieval fused full text, identifier lookup and one vector channel with RRF. Answers came from the LLM set in the local `.env` (Gemini, with Groq as the fallback). Gemini's embedding quota was used up that day, so the Gemini vector channel did not run. Each run changes one thing from the one before; nothing was tuned on these 44 questions.
+
+| | 1. bge-small vectors (local) | 2. Cohere embed-v4.0 vectors | 3. + Cohere rerank-v3.5 (top 30) |
+|---|---|---|---|
+| Recall@8 | 0.419 | 0.526 | **0.744** |
+| Precision@8 | 0.115 | 0.141 | **0.208** |
+| MRR | 0.290 | 0.284 | **0.503** |
+| Citation page accuracy | 0.361 | 0.426 | **0.554** |
+| Correct abstention | 0.773 | 0.864 | **0.977** |
+| Search time, median (client) | 2.2 s | 0.76 s | 1.39 s |
+| Answer time, median | 4.6 s | 5.9 s | 7.0 s |
+| Failed answer requests | 0 | 0 | 0 |
+
+Precision@8 has a low ceiling here: most questions have one or two correct pages, so a perfect ranking scores 0.125 to 0.25.
+
+By question type, with Cohere vectors and reranking (run 3):
 
 | Question type | n | Recall@8 | MRR | Citation page accuracy | Correct abstention |
 |---|---|---|---|---|---|
-| Single document | 8 | 0.375 | 0.198 | 0.333 | 0.75 |
-| Terminology | 7 | 0.500 | 0.386 | 0.254 | 1.00 |
-| Regulatory reference | 8 | 0.375 | 0.268 | 0.400 | 0.625 |
-| Multi-document | 10 | 0.283 | 0.370 | 0.362 | 0.70 |
+| Single document | 8 | 0.938 | 0.740 | 0.850 | 1.00 |
+| Terminology | 7 | 0.714 | 0.469 | 0.383 | 1.00 |
+| Regulatory reference | 8 | 1.000 | 0.529 | 0.643 | 0.875 |
+| Multi-document | 10 | 0.350 | 0.389 | 0.208 | 1.00 |
 | Not answerable from the corpus | 5 | – | – | – | 1.00 |
-| Misleading premise | 6 | 0.667 | 0.194 | 0.500 | 0.667 |
-| **All** | **44** | **0.419** | **0.290** | **0.361** | **0.773** |
+| Misleading premise | 6 | 0.833 | 0.381 | 0.833 | 1.00 |
+| **All** | **44** | **0.744** | **0.503** | **0.554** | **0.977** |
 
-Server-side search time (median per channel) was 73 ms for full text and 38 ms for vector search. The median answer took 4.6 s. The grounding check removed at least one unsupported statement in 9% of answers, and no answer requests failed.
+Server-side medians in run 3: full text 54 ms, the Cohere vector query 603 ms and the rerank call about 650 ms, most of it network time to Cohere. The trial key allows 10 rerank calls a minute, so a few searches waited their turn (up to 11 s). Run 1's 2.2 s client time was mostly the Windows client resolving `localhost`; the eval scripts now call `127.0.0.1`.
 
-What the numbers say: the system declines well when the corpus has no answer (5 of 5). The weak point is retrieval on paraphrased questions. Recall is about 0.4, and the right page is often found but ranked low. Filling the Gemini vectors and adding the optional cross-encoder reranker (`AEROSAGE_RERANK_MODEL`) are the next things to measure.
+What the numbers say: reranking did most of the work, lifting MRR from 0.28 to 0.50, so the right page now usually sits near the top. Abstention is close to perfect (43 of 44). The clear weak spot is multi-document questions: recall 0.35, because the top 8 tends to fill up from one document. Citation page accuracy (0.55) also trails retrieval, so the answer step sometimes cites a neighbouring page. Per-document diversity in the top results and the Gemini vectors are the next things to measure.
 
 ## Deployment
 
@@ -144,6 +159,7 @@ All settings are environment variables prefixed `AEROSAGE_` (see `.env.example` 
 | `AEROSAGE_EMBEDDING_PROVIDER` | `local` | `local` (bge-small-en-v1.5), `openai`, or `hashing` (offline lexical baseline) |
 | `AEROSAGE_LOCAL_MODELS` | `1` | `0` builds the Docker image without PyTorch (use with hosted or hashing embeddings) |
 | `AEROSAGE_RERANK_MODEL` | unset | cross-encoder for reranking, e.g. `BAAI/bge-reranker-base` |
+| `AEROSAGE_RERANK_PROVIDER` | `local` | `cohere` sends the top `AEROSAGE_RERANK_CANDIDATES` (30) to Cohere's hosted reranker instead (`AEROSAGE_RERANK_MODEL=rerank-v3.5`, key in `AEROSAGE_RERANK_API_KEY`). If Cohere refuses, search keeps the fused order |
 | `AEROSAGE_STORAGE_BACKEND` | `disk` | `database` keeps original PDFs in Postgres, for hosts without a persistent disk |
 | `AEROSAGE_EMBEDDED_WORKER` | `false` | `true` runs ingestion inside the API process (single-service hosting) |
 | `AEROSAGE_STATIC_DIR` | unset | folder of the built web app for the API to serve (single-service hosting) |

@@ -85,3 +85,40 @@ def test_a_failing_embedding_provider_is_not_called_on_every_search(client, auth
         r = client.get("/api/documents/search", params={"q": "trunnion inspection"}, headers=auth).json()
         assert r["passages"]
     assert len(calls) == 1 and "vector_skipped" in r["timings_ms"]
+
+
+def _search(client, auth, q):
+    r = client.get("/api/documents/search", headers=auth, params={"q": q, "k": 5})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_hosted_reranker_reorders_and_falls_back(client, auth, drain_worker, monkeypatch):
+    from app.core.config import get_settings
+    from app.retrieval import search as search_mod
+
+    upload(client, auth, make_pdf(AD_PAGES), "ad.pdf")
+    upload(client, auth, make_pdf(NTSB_PAGES), "ntsb.pdf")
+    drain_worker()
+    base = _search(client, auth, "trunnion fitting inspection")
+    s = get_settings()
+    monkeypatch.setattr(s, "rerank_model", "rerank-v3.5")
+    monkeypatch.setattr(s, "rerank_provider", "cohere")
+    calls = []
+
+    def reverse(query, texts):
+        calls.append(len(texts))
+        return [float(i) for i in range(len(texts))]  # last candidate becomes most relevant
+
+    monkeypatch.setattr(search_mod, "_cohere_rerank", reverse)
+    reranked = _search(client, auth, "trunnion fitting inspection")
+    assert calls and len(base["passages"]) > 1
+    assert reranked["passages"][0]["chunk_id"] != base["passages"][0]["chunk_id"]
+    assert "rerank" in reranked["timings_ms"]
+
+    def refuse(query, texts):
+        raise RuntimeError("429 too many requests")
+
+    monkeypatch.setattr(search_mod, "_cohere_rerank", refuse)
+    fallback = _search(client, auth, "trunnion fitting inspection")
+    assert [p["chunk_id"] for p in fallback["passages"]] == [p["chunk_id"] for p in base["passages"]]

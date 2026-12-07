@@ -50,6 +50,10 @@ Render's own free Postgres is deleted after 30 days, which is why the database i
       | `AEROSAGE_BACKUP_EMBEDDING_BASE_URL` | `https://api.cohere.ai/compatibility/v1` |
       | `AEROSAGE_BACKUP_EMBEDDING_API_KEY` | your Cohere trial key from [dashboard.cohere.com/api-keys](https://dashboard.cohere.com/api-keys) |
       | `AEROSAGE_BACKUP_EMBEDDING_INPUTS_PER_MINUTE` | `300` |
+      | `AEROSAGE_RERANK_PROVIDER` | `cohere` |
+      | `AEROSAGE_RERANK_MODEL` | `rerank-v3.5` |
+      | `AEROSAGE_RERANK_API_KEY` | the same Cohere trial key |
+      | `AEROSAGE_RERANK_CALLS_PER_MINUTE` | `10` |
 
       Paste keys with no spaces or quotes around them. Never put them in the repository.
    6. Click **Deploy Web Service**. The first build takes a few minutes.

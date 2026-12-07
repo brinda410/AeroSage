@@ -37,6 +37,7 @@ def clean_tables():
         conn.execute(text("TRUNCATE users, documents, document_versions, pages, chunks, conversations, messages, stored_files CASCADE"))
     limiter.reset()
     from app.retrieval import search as search_mod
+    search_mod._rerank_down_until = 0.0
     search_mod._vector_down_until = 0.0  # a failed query embedding in one test must not skip vectors in the next
     from app.ingestion import pipeline as pipeline_mod
     pipeline_mod._primary_paused_until = 0.0

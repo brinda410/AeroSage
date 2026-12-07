@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -93,6 +94,32 @@ def _reranker():
 
 VECTOR_RETRY_SECONDS = 120
 _vector_down_until = 0.0
+RERANK_RETRY_SECONDS = 60
+_rerank_down_until = 0.0
+COHERE_RERANK_URL = "https://api.cohere.com/v2/rerank"
+_rerank_window = None
+_rerank_lock = threading.Lock()
+
+
+def _cohere_rerank(query: str, texts: list[str]) -> list[float]:
+    """Relevance score per text, from Cohere's hosted reranker."""
+    import httpx
+
+    global _rerank_window
+    s = get_settings()
+    if s.rerank_calls_per_minute:
+        if _rerank_window is None:
+            from app.retrieval.embeddings import MinuteWindow
+            _rerank_window = MinuteWindow(s.rerank_calls_per_minute)
+        with _rerank_lock:
+            time.sleep(_rerank_window.wait_for(1))
+    resp = httpx.post(COHERE_RERANK_URL, timeout=10, headers={"Authorization": f"Bearer {s.rerank_api_key}"},
+                      json={"model": s.rerank_model, "query": query, "documents": [t[:4000] for t in texts]})
+    resp.raise_for_status()
+    scores = [0.0] * len(texts)
+    for r in resp.json()["results"]:
+        scores[r["index"]] = float(r["relevance_score"])
+    return scores
 
 
 def search(
@@ -178,7 +205,23 @@ def search(
         ).all()
     }
 
-    if rerank and get_settings().rerank_model:
+    global _rerank_down_until
+    st = get_settings()
+    if rerank and st.rerank_model and st.rerank_provider == "cohere" and time.monotonic() >= _rerank_down_until:
+        t = time.perf_counter()
+        head, tail = fused[:st.rerank_candidates], fused[st.rerank_candidates:]
+        texts = [f"{rows[cid][2].title}\n{rows[cid][0].heading or ''}\n{rows[cid][0].text}" for cid, _ in head]
+        try:
+            scores = _cohere_rerank(query, texts)
+        except Exception as e:  # trial keys allow few rerank calls a minute; keep the fused order instead
+            _rerank_down_until = time.monotonic() + RERANK_RETRY_SECONDS
+            logger.warning("rerank skipped: %s: %s", type(e).__name__, str(e)[:200])
+        else:
+            # Reranked passages first, by relevance; the rest keep their fused order below them.
+            fused = sorted(zip([cid for cid, _ in head], scores, strict=True), key=lambda x: -x[1]) + \
+                [(cid, 0.0) for cid, _ in tail]
+            timings["rerank"] = (time.perf_counter() - t) * 1e3
+    elif rerank and st.rerank_model and st.rerank_provider == "local":
         t = time.perf_counter()
         pairs = [(query, rows[cid][0].text) for cid, _ in fused]
         scores = _reranker().predict(pairs)
