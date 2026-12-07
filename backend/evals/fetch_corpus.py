@@ -73,7 +73,7 @@ def upload(files: list[tuple[dict, Path]], api: str, email: str, password: str, 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--api", default="http://localhost:8080")
+    ap.add_argument("--api", default="http://127.0.0.1:8080")
     ap.add_argument("--email")
     ap.add_argument("--password")
     ap.add_argument("--download-only", action="store_true")

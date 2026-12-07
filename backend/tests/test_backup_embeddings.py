@@ -98,12 +98,41 @@ def test_existing_documents_get_backup_vectors_automatically(client, auth, drain
     assert all(lv is not None for _, lv in _chunks())
 
 
-def test_without_a_backup_a_primary_failure_still_fails_the_version(client, auth, drain_worker, monkeypatch):
+def test_without_a_backup_a_quota_failure_still_makes_the_document_searchable(client, auth, drain_worker, monkeypatch):
     monkeypatch.setattr(pipeline, "get_embedder", lambda: OutOfQuota())
     _upload(client, auth)
     drain_worker()
     v = client.get("/api/documents", headers=auth).json()[0]["versions"][0]
-    assert v["status"] == "failed" and "quota" in v["error"]
+    assert v["status"] == "ready" and v["extracted_metadata"]["primary_embeddings"] == "pending"
+    assert all(e is None for e, _ in _chunks())
+
+
+def test_without_a_backup_other_embedding_errors_still_fail_the_version(client, auth, drain_worker, monkeypatch):
+    class Broken(OutOfQuota):
+        def embed_documents(self, texts):
+            raise ValueError("bad response")
+
+    monkeypatch.setattr(pipeline, "get_embedder", lambda: Broken())
+    _upload(client, auth)
+    drain_worker()
+    v = client.get("/api/documents", headers=auth).json()[0]["versions"][0]
+    assert v["status"] == "failed" and "bad response" in v["error"]
+
+
+def test_without_a_backup_a_rejected_api_key_still_makes_the_document_searchable(client, auth, drain_worker, monkeypatch):
+    import httpx
+    import openai
+
+    class BadKey(OutOfQuota):
+        def embed_documents(self, texts):
+            req = httpx.Request("POST", "https://example.invalid/embeddings")
+            raise openai.BadRequestError("Please pass a valid API key.", response=httpx.Response(400, request=req), body=None)
+
+    monkeypatch.setattr(pipeline, "get_embedder", lambda: BadKey())
+    _upload(client, auth)
+    drain_worker()
+    v = client.get("/api/documents", headers=auth).json()[0]["versions"][0]
+    assert v["status"] == "ready" and v["extracted_metadata"]["primary_embeddings"] == "pending"
 
 
 def test_daily_quota_errors_are_recognised():

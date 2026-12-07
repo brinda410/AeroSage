@@ -82,7 +82,7 @@ def summary_markdown(summary: dict) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--api", default="http://localhost:8080")
+    ap.add_argument("--api", default="http://127.0.0.1:8080")
     ap.add_argument("--email", required=True)
     ap.add_argument("--password", required=True)
     ap.add_argument("--dataset", type=Path, default=Path("evals/dataset.jsonl"))
@@ -161,7 +161,7 @@ def main() -> None:
     (args.out / f"{stamp}-summary.json").write_text(json.dumps(summary, indent=2))
     (args.out / f"{stamp}-summary.md").write_text(summary_markdown(summary))
     print(json.dumps(summary, indent=2))
-    if summary["channel_runs"]["vector"] < len(rows):
+    if (not args.channel or "vector" in args.channel) and summary["channel_runs"]["vector"] < len(rows):
         print(f"\nNOTE: the primary vector channel ran for only {summary['channel_runs']['vector']} of {len(rows)} "
               "questions (embedding key, quota or missing vectors). These numbers are mostly keyword search.")
 

@@ -17,8 +17,14 @@ from app.ingestion import storage
 from app.ingestion.chunking import chunk_pages
 from app.ingestion.extract import classify, derive_title, document_metadata, extract_pages, primary_identifier
 from app.ingestion.validate import validate_pdf
-from app.retrieval.embeddings import get_backup_embedder, get_embedder
+from app.retrieval.embeddings import EmbeddingQuotaError, EmbeddingRateLimitError, get_backup_embedder, get_embedder
 from app.retrieval.text import extract_identifiers
+
+try:
+    from openai import APIError as _OpenAIError
+except ImportError:  # the openai extra is optional
+    _OpenAIError = EmbeddingQuotaError
+_PROVIDER_ERRORS = (EmbeddingQuotaError, EmbeddingRateLimitError, _OpenAIError)
 
 logger = logging.getLogger("aerosage.ingestion")
 
@@ -88,9 +94,11 @@ def process_version(db: Session, version: DocumentVersion) -> None:
         vectors = get_embedder().embed_documents(embed_inputs)
         primary_status = "complete"
     except Exception as e:
-        if backup is None:
+        if backup is None and not isinstance(e, _PROVIDER_ERRORS):
             raise
-        # The document is still searchable through the backup vectors; the worker adds primary vectors later.
+        # The embedding service refused (quota, rate limit, bad key, outage): store the document anyway. It is
+        # searchable by full text and identifier (and the backup vectors, if configured) now; the worker adds the
+        # primary vectors once the service accepts requests again.
         log(logger, "primary embeddings deferred", logging.WARNING, version_id=str(version.id),
             error=f"{type(e).__name__}: {str(e)[:200]}")
         vectors, primary_status = [None] * len(embed_inputs), "pending"

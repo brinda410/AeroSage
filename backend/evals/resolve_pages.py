@@ -38,7 +38,7 @@ def find_pages(pages: dict[int, str], phrase: str) -> list[int]:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--api", default="http://localhost:8080")
+    ap.add_argument("--api", default="http://127.0.0.1:8080")
     ap.add_argument("--email", required=True)
     ap.add_argument("--password", required=True)
     ap.add_argument("--draft", type=Path, default=HERE / "dataset.draft.jsonl")

@@ -113,7 +113,23 @@ python -m evals.ablation      --email you@example.com --password '...'   # chann
 
 Against the deployed site, the same steps run from GitHub Actions (**Actions → evals → Run workflow**; see [docs/DEPLOY.md](docs/DEPLOY.md)). `run_eval` also writes `evals/results/<timestamp>-summary.md`, a table to paste below as produced. For a hands-on check, see [docs/TESTING.md](docs/TESTING.md).
 
-<!-- Paste the latest evals/results/*-summary.md here, with the date, LLM and embedding model used. -->
+### Measured results
+
+Run on 7 December 2026 against a local Docker install with the 20 corpus documents ingested. Retrieval used full text, the local bge-small-en-v1.5 vectors and identifier lookup, fused with RRF, k = 8. Answers came from the LLM set in the local `.env` (Gemini, with Groq as the fallback). The Gemini vector channel was left out because its free-tier quota had only embedded about half the passages, so these numbers do not include it.
+
+| Question type | n | Recall@8 | MRR | Citation page accuracy | Correct abstention |
+|---|---|---|---|---|---|
+| Single document | 8 | 0.375 | 0.198 | 0.333 | 0.75 |
+| Terminology | 7 | 0.500 | 0.386 | 0.254 | 1.00 |
+| Regulatory reference | 8 | 0.375 | 0.268 | 0.400 | 0.625 |
+| Multi-document | 10 | 0.283 | 0.370 | 0.362 | 0.70 |
+| Not answerable from the corpus | 5 | – | – | – | 1.00 |
+| Misleading premise | 6 | 0.667 | 0.194 | 0.500 | 0.667 |
+| **All** | **44** | **0.419** | **0.290** | **0.361** | **0.773** |
+
+Server-side search time (median per channel) was 73 ms for full text and 38 ms for vector search. The median answer took 4.6 s. The grounding check removed at least one unsupported statement in 9% of answers, and no answer requests failed.
+
+What the numbers say: the system declines well when the corpus has no answer (5 of 5). The weak point is retrieval on paraphrased questions. Recall is about 0.4, and the right page is often found but ranked low. Filling the Gemini vectors and adding the optional cross-encoder reranker (`AEROSAGE_RERANK_MODEL`) are the next things to measure.
 
 ## Deployment
 
