@@ -101,7 +101,7 @@ python -m evals.run_eval      --email you@example.com --password '...'   # retri
 python -m evals.ablation      --email you@example.com --password '...'   # channel and fusion comparison table
 ```
 
-`run_eval` also writes `evals/results/<timestamp>-summary.md`, a table to paste below as produced. For a hands-on check, see [docs/TESTING.md](docs/TESTING.md).
+Against the deployed site, the same steps run from GitHub Actions (**Actions → evals → Run workflow**; see [docs/DEPLOY.md](docs/DEPLOY.md)). `run_eval` also writes `evals/results/<timestamp>-summary.md`, a table to paste below as produced. For a hands-on check, see [docs/TESTING.md](docs/TESTING.md).
 
 <!-- Paste the latest evals/results/*-summary.md here, with the date, LLM and embedding model used. -->
 

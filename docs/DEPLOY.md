@@ -31,14 +31,16 @@ Render's own free Postgres is deleted after 30 days, which is why the database i
 4. **Check it.**
    1. Open `https://<your-service>.onrender.com/api/health/ready`. It should return `{"status":"ok","database":"ok"}`.
    2. Open the site, create an account, and upload a PDF.
-5. **Load the evaluation corpus.** Run this from `backend/` on your laptop, with a password you only use for this:
-
-   ```bash
-   python -m evals.fetch_corpus --api https://<your-service>.onrender.com --email you@example.com --password '...'
-   ```
+5. **Load the evaluation corpus from GitHub Actions**, so nothing runs on your laptop:
+   1. Create an account on the site that you only use for evaluation.
+   2. In the GitHub repository, go to **Settings → Secrets and variables → Actions** and add `EVAL_EMAIL` and `EVAL_PASSWORD` for that account.
+   3. Go to **Actions → evals → Run workflow**, choose `load-corpus`, and run it.
 
    - It skips documents that are already uploaded and spaces out the uploads, so it's safe to run again.
-   - Ingestion runs on the server and is throttled to the Gemini free quota, so 20 documents take a while. Keep the tab open so the service doesn't go to sleep halfway through.
+   - Ingestion runs on the server and is throttled to the Gemini free quota, so 20 documents take a while. If the daily embedding quota runs out, the rest fail with a rate-limit message; press Retry on them the next day.
+   - Once every document shows READY, run the workflow again with `evaluate`. The summary table appears on the run's page and the full results are attached as `eval-results`.
+
+   The same scripts run locally too: `python -m evals.fetch_corpus --api https://<your-service>.onrender.com --email ... --password ...` from `backend/`.
 
 ## Notes
 

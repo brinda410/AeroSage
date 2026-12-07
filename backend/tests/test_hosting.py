@@ -26,6 +26,14 @@ def test_database_storage_round_trip(monkeypatch):
         raise AssertionError("missing key should raise")
 
 
+def test_large_files_are_stored_and_read_in_slices(monkeypatch):
+    monkeypatch.setattr(get_settings(), "storage_backend", "database")
+    monkeypatch.setattr(storage, "_SLICE", 7)  # many slices, last one partial
+    data = bytes(range(256)) * 3 + b"tail"
+    storage.save("ef" * 32, data)
+    assert storage.read("ef" * 32) == data
+
+
 def test_upload_and_process_with_database_storage(client, auth, monkeypatch, drain_worker):
     monkeypatch.setattr(get_settings(), "storage_backend", "database")
     client.post("/api/documents", headers=auth, files={"file": ("a.pdf", make_pdf(["Stored in Postgres."]), "application/pdf")})

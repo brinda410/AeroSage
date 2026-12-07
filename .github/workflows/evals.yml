@@ -1,0 +1,68 @@
+# Runs the evaluation against a deployed AEROSAGE from GitHub's machines, so nothing heavy runs on a laptop.
+# Actions tab -> evals -> Run workflow. Needs repository secrets EVAL_EMAIL and EVAL_PASSWORD
+# (an account on the deployed site used only for evaluation).
+name: evals
+on:
+  workflow_dispatch:
+    inputs:
+      step:
+        description: "load-corpus: download the 20 PDFs and upload them. evaluate: label pages, then run the metrics."
+        type: choice
+        options: [load-corpus, evaluate]
+        default: load-corpus
+      api:
+        description: "Base URL of the deployed site"
+        default: "https://aerosage-liom.onrender.com"
+      answers:
+        description: "Also generate and verify answers (uses LLM quota)"
+        type: boolean
+        default: false
+
+concurrency: evals
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      API: ${{ inputs.api }}
+      EMAIL: ${{ secrets.EVAL_EMAIL }}
+      PASSWORD: ${{ secrets.EVAL_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - name: Wake the service (free instances sleep)
+        run: |
+          for i in $(seq 1 20); do
+            curl -fsS --max-time 60 "$API/api/health/live" && exit 0
+            sleep 15
+          done
+          exit 1
+      - name: Load corpus
+        if: inputs.step == 'load-corpus'
+        run: python -m evals.fetch_corpus --api "$API" --email "$EMAIL" --password "$PASSWORD" --pace 20
+      - name: Label pages
+        if: inputs.step == 'evaluate'
+        run: python -m evals.resolve_pages --api "$API" --email "$EMAIL" --password "$PASSWORD"
+      - name: Retrieval and answer metrics
+        if: inputs.step == 'evaluate'
+        run: python -m evals.run_eval --api "$API" --email "$EMAIL" --password "$PASSWORD" ${{ inputs.answers && '--answers' || '' }}
+      - name: Channel ablation
+        if: inputs.step == 'evaluate'
+        run: python -m evals.ablation --api "$API" --email "$EMAIL" --password "$PASSWORD"
+      - name: Show summary
+        if: inputs.step == 'evaluate'
+        run: cat evals/results/*-summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: inputs.step == 'evaluate'
+        with:
+          name: eval-results
+          path: |
+            backend/evals/results/
+            backend/evals/dataset.jsonl

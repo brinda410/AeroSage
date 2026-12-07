@@ -21,8 +21,9 @@ COPY --from=web /web/dist ./web
 RUN useradd --create-home --uid 10001 aerosage && chown -R aerosage /app /opt/models
 USER aerosage
 ENV AEROSAGE_STATIC_DIR=/app/web AEROSAGE_STORAGE_BACKEND=database AEROSAGE_EMBEDDED_WORKER=true \
-    AEROSAGE_BACKUP_EMBEDDING=fastembed AEROSAGE_BACKUP_EMBEDDING_CACHE=/opt/models HF_HUB_OFFLINE=1 \
-    AEROSAGE_STORAGE_DIR=/tmp/storage
+    AEROSAGE_BACKUP_EMBEDDING=none AEROSAGE_BACKUP_EMBEDDING_CACHE=/opt/models HF_HUB_OFFLINE=1 \
+    AEROSAGE_STORAGE_DIR=/tmp/storage \
+    MALLOC_ARENA_MAX=2
 EXPOSE 8000
 # The host's proxy sets X-Forwarded-For; the container is not reachable any other way.
 CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*' --no-server-header"]

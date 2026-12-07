@@ -1,6 +1,8 @@
 """Ingestion worker. Run with `python -m app.ingestion.worker`."""
 from __future__ import annotations
 
+import ctypes
+import gc
 import logging
 import threading
 from contextlib import contextmanager
@@ -93,6 +95,15 @@ def heartbeat(version_id):
         t.join(timeout=5)
 
 
+def release_memory() -> None:
+    """Hands freed memory back to the OS after a job, so one big PDF doesn't keep the process at its peak."""
+    gc.collect()
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):  # not glibc (macOS, Alpine); nothing to trim
+        pass
+
+
 def run_once(db: Session) -> bool:
     version = claim_next(db)
     if not version:
@@ -101,6 +112,7 @@ def run_once(db: Session) -> bool:
     try:
         with heartbeat(version_id):
             process_version(db, version)
+        db.expunge_all()  # drop the pages and chunks the session still holds
     except Exception as e:  # recorded on the version, never lost
         db.rollback()
         db.expunge_all()  # re-read from the database; the version may have been deleted meanwhile
@@ -114,6 +126,8 @@ def run_once(db: Session) -> bool:
         db.commit()
         log(logger, "version failed", logging.WARNING, version_id=str(version.id), attempt=version.attempts,
             error=version.error)
+    finally:
+        release_memory()
     return True
 
 

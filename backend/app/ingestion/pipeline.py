@@ -71,6 +71,7 @@ def process_version(db: Session, version: DocumentVersion) -> None:
     t0 = datetime.now(UTC)
     data = storage.read(version.storage_key)
     pages = extract_pages(data)
+    del data  # the original can be tens of MB; only the text is needed from here on
     if not any(p.strip() for p in pages):
         raise ValueError("no extractable text (scanned PDF?); OCR is not supported yet")
 

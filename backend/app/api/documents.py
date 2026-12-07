@@ -167,7 +167,7 @@ def get_file(document_id: uuid.UUID, version_id: uuid.UUID | None = None, user: 
              db: Session = Depends(get_db)) -> Response:
     v = _own_version(_own_document(db, user, document_id), version_id)
     try:
-        data = storage.read(v.storage_key)
+        data = bytes(storage.read(v.storage_key))
     except FileNotFoundError as e:
         raise AppError(404, "file_missing", "The original file is no longer stored.") from e
     return Response(data, media_type="application/pdf",
