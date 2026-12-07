@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Form
 import { Link, useSearchParams } from "react-router-dom";
 import { useDocuments } from "../../lib/useDocuments";
 import { api } from "../../lib/api";
-import type { AnswerPayload, Citation, EvidenceTarget, Message } from "../../lib/types";
+import type { AnswerPayload, Citation, DocumentRecord, EvidenceTarget, Message } from "../../lib/types";
 import { useVoice } from "../../lib/useVoice";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
@@ -162,9 +162,7 @@ export function ResearchWorkspace() {
               <h2 className="display">Ask about your documents</h2>
               <p className="muted">Every documented statement quotes the page it came from. Type below or use the microphone.</p>
               <div className="suggestions">
-                {["What inspection does this airworthiness directive require, and at what interval?",
-                  "What findings did investigators identify, and what was the probable cause?",
-                  "Compare the compliance times across these two directives."].map((q) => (
+                {suggestionsFor(readyDocs).map((q) => (
                   <button key={q} className="suggestion" onClick={() => void send(q)} disabled={!!pending}>
                     <Icon name="quote" size={16} />
                     <span>{q}</span>
@@ -264,4 +262,19 @@ function VoiceControl({ voice }: { voice: ReturnType<typeof useVoice> }) {
       ● Voice
     </button>
   );
+}
+
+
+/** Starter questions that name real documents, so they can actually be answered from the repository. */
+function suggestionsFor(docs: DocumentRecord[]): string[] {
+  const ids = (category: string) =>
+    docs.filter((d) => d.category === category && d.identifier).map((d) => d.identifier as string);
+  const ads = ids("airworthiness_directive");
+  const reports = ids("ntsb_report");
+  const out: string[] = [];
+  if (ads[0]) out.push(`What inspection does ${ads[0]} require, and at what interval?`);
+  if (reports[0]) out.push(`What was the probable cause in ${reports[0]}?`);
+  if (ads.length > 1) out.push(`Compare the compliance times in ${ads[0]} and ${ads[1]}.`);
+  if (!out.length) out.push("What inspections do these documents require, and at what interval?");
+  return out;
 }

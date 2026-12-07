@@ -10,6 +10,14 @@ Answers are research support drawn from the indexed documents. They are not main
 
 [![ci](https://github.com/brinda410/AeroSage/actions/workflows/ci.yml/badge.svg)](https://github.com/brinda410/AeroSage/actions/workflows/ci.yml)
 
+## Screenshots
+
+![A cited answer: the quote is checked against page 82 of the NTSB report and highlighted in the evidence panel](docs/screenshots/research.png)
+
+| Repository | Compare | History |
+|---|---|---|
+| ![Repository with live processing status](docs/screenshots/repository.png) | ![Two airworthiness directives compared on fan blade intervals](docs/screenshots/compare.png) | ![Investigation history with cited documents](docs/screenshots/history.png) |
+
 ## What it does
 
 Uploading a PDF validates it (signature, size, scripts or embedded files), extracts the text page by page, classifies it, pulls out identifiers such as AD and CFR numbers, and indexes it in the background. Uploading the same file twice is caught by its hash, and uploading a revised file against an existing document makes a new version. Only the latest version is searched.

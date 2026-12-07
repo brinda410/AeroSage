@@ -65,3 +65,23 @@ def test_search_continues_without_vectors_when_embeddings_fail(client, auth, dra
     r = client.get("/api/documents/search", params={"q": "trunnion inspection"}, headers=auth).json()
     assert "vector" not in r["channels"] and "fulltext" in r["channels"]
     assert r["passages"] and "Trunnion" in r["passages"][0]["text"]
+
+
+def test_a_failing_embedding_provider_is_not_called_on_every_search(client, auth, drain_worker, monkeypatch):
+    from app.retrieval import search as search_mod
+
+    client.post("/api/documents", headers=auth,
+                files={"file": ("q.pdf", make_pdf(["Trunnion fitting inspection every 500 hours."]), "application/pdf")})
+    drain_worker()
+    calls = []
+
+    class Broken:
+        def embed_query(self, text):
+            calls.append(text)
+            raise RuntimeError("invalid key")
+
+    monkeypatch.setattr(search_mod, "get_embedder", lambda: Broken())
+    for _ in range(3):
+        r = client.get("/api/documents/search", params={"q": "trunnion inspection"}, headers=auth).json()
+        assert r["passages"]
+    assert len(calls) == 1 and "vector_skipped" in r["timings_ms"]

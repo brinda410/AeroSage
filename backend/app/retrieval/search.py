@@ -91,6 +91,10 @@ def _reranker():
     return CrossEncoder(get_settings().rerank_model, device="cpu")
 
 
+VECTOR_RETRY_SECONDS = 120
+_vector_down_until = 0.0
+
+
 def search(
     db: Session,
     owner_id: uuid.UUID,
@@ -118,12 +122,16 @@ def search(
         rankings["fulltext"] = list(db.scalars(_scoped(stmt, owner_id, document_ids, categories)))
         timings["fulltext"] = (time.perf_counter() - t) * 1e3
 
-    if "vector" in channels:
+    global _vector_down_until
+    if "vector" in channels and time.monotonic() < _vector_down_until:
+        timings["vector_skipped"] = 0.0  # provider failed recently; don't make every search wait on it
+    elif "vector" in channels:
         t = time.perf_counter()
         try:
             qv = get_embedder().embed_query(query)
         except Exception as e:  # e.g. embedding quota used up: keep answering from keyword and identifier search
             qv = None
+            _vector_down_until = time.monotonic() + VECTOR_RETRY_SECONDS
             logger.warning("vector search skipped: %s: %s", type(e).__name__, str(e)[:200])
         timings["embed"] = (time.perf_counter() - t) * 1e3
         if qv is not None:

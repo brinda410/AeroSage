@@ -69,6 +69,10 @@ class EmbeddingQuotaError(RuntimeError):
     """The provider's daily quota is used up; waiting minutes will not help."""
 
 
+class EmbeddingRateLimitError(RuntimeError):
+    """The provider kept answering 429 after the allowed waits."""
+
+
 class FastEmbedder:
     """Local ONNX embedding model (FastEmbed). No API, no quota; used as the backup provider."""
 
@@ -138,7 +142,8 @@ class OpenAIEmbedder:
                 wait = retry_after_seconds(err)
                 logger.warning("embedding rate limited, waiting %.0fs", wait)
                 self.sleep(wait)
-        raise RuntimeError("embedding provider kept rate limiting; try again later or lower AEROSAGE_EMBEDDING_INPUTS_PER_MINUTE")
+        raise EmbeddingRateLimitError("embedding provider kept rate limiting; try again later or lower "
+                                      "AEROSAGE_EMBEDDING_INPUTS_PER_MINUTE")
 
     def _embed(self, texts: list[str]) -> list[list[float]]:
         out: list[list[float]] = []
@@ -150,8 +155,17 @@ class OpenAIEmbedder:
         return self._embed(texts)
 
     def embed_query(self, text: str) -> list[float]:
-        # A person is waiting: no rate-limit waits; search continues without vectors instead.
-        return fit_dimensions(self._request([text], attempts=1)[0])
+        # A person is waiting: one quick attempt, no client retries or rate-limit waits. If it fails, search
+        # carries on without the vector channel.
+        import openai
+
+        client = self.client.with_options(max_retries=0, timeout=8) if hasattr(self.client, "with_options") else self.client
+        try:
+            data = client.embeddings.create(
+                model=self.model, input=[text], **({"dimensions": EMBEDDING_DIM} if self._send_dimensions else {}))
+        except openai.RateLimitError as err:
+            raise (EmbeddingQuotaError if is_daily_quota(err) else EmbeddingRateLimitError)(str(err)[:200]) from err
+        return fit_dimensions(data.data[0].embedding)
 
 
 class MinuteWindow:
@@ -214,8 +228,9 @@ def get_embedder() -> Embedder:
     if s.embedding_provider == "openai":
         embedder = OpenAIEmbedder(s.embedding_model, s.embedding_base_url, s.embedding_api_key,
                                   s.embedding_batch_size, s.embedding_inputs_per_minute)
-        if s.backup_embedding != "none":
-            embedder.max_rate_limit_waits = 3  # with a backup, don't stall ingestion waiting on the primary
+        # Don't stall ingestion waiting on the provider: after a few waits the document is stored without
+        # vectors (searchable by keyword and identifier) and the worker adds them when the quota allows.
+        embedder.max_rate_limit_waits = 3
         return embedder
     if s.embedding_provider == "local":
         return LocalEmbedder(s.embedding_model)

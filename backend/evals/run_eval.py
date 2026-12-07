@@ -42,15 +42,41 @@ def retrieval_metrics(passages: list[dict], expected: list[dict], k: int) -> dic
     }
 
 
+def ask(api: str, h: dict, question: str, tries: int = 4) -> tuple[dict | None, float | None]:
+    """Asks one question in a fresh conversation. Waits and retries on rate limits or server errors, and
+    returns (None, None) instead of stopping the run if it still fails."""
+    for attempt in range(tries):
+        conv = requests.post(f"{api}/api/conversations", headers=h, timeout=30)
+        if conv.ok:
+            t1 = time.perf_counter()
+            r = requests.post(f"{api}/api/conversations/{conv.json()['id']}/messages", headers=h,
+                              json={"content": question}, timeout=600)
+            if r.ok and "payload" in r.json():
+                return r.json()["payload"], (time.perf_counter() - t1) * 1000
+            status, body = r.status_code, r.text[:160]
+        else:
+            status, body = conv.status_code, conv.text[:160]
+        if status not in (429, 500, 502, 503, 504) or attempt == tries - 1:
+            print(f"  answer failed ({status}): {body}")
+            return None, None
+        wait = 20 * (attempt + 1)
+        print(f"  answer got {status}, waiting {wait}s")
+        time.sleep(wait)
+    return None, None
+
+
 def summary_markdown(summary: dict) -> str:
     """The summary as a Markdown table, ready to paste into the README without retyping numbers."""
     fmt = lambda v: "–" if v is None else f"{v:.3f}"  # noqa: E731
     cols = ("recall", "mrr", "citation_page_accuracy", "abstention_correct")
     lines = [f"Questions: {summary['n']}, k = {summary['k']}, search p50 {summary['search_ms_p50']} ms"
+             + (f", answers failed for {summary['answer_errors']}" if summary.get("answer_errors") else "")
              + (f", answer p50 {summary['answer_ms_p50']} ms" if summary.get("answer_ms_p50") else ""), "",
              "| type | " + " | ".join(cols) + " |", "|---" * (len(cols) + 1) + "|",
              "| **overall** | " + " | ".join(fmt(summary["overall"].get(c)) for c in cols) + " |"]
     lines += [f"| {t} | " + " | ".join(fmt(v.get(c)) for c in cols) + " |" for t, v in sorted(summary["by_type"].items())]
+    if summary.get("channel_runs"):
+        lines += ["", "Channels that ran: " + ", ".join(f"{c} {n}/{summary['n']}" for c, n in summary["channel_runs"].items())]
     return "\n".join(lines) + "\n"
 
 
@@ -63,6 +89,9 @@ def main() -> None:
     ap.add_argument("--k", type=int, default=8)
     ap.add_argument("--answers", action="store_true", help="also generate answers (needs a configured LLM)")
     ap.add_argument("--out", type=Path, default=Path("evals/results"))
+    ap.add_argument("--channel", action="append", help="limit search to these channels (repeatable), e.g. "
+                    "--channel fulltext --channel vector_local --channel identifier")
+    ap.add_argument("--pace", type=float, default=4.0, help="seconds between answer requests (LLM rate limits)")
     args = ap.parse_args()
 
     token = requests.post(f"{args.api}/api/auth/token", json={"email": args.email, "password": args.password},
@@ -77,17 +106,23 @@ def main() -> None:
     rows, by_type = [], defaultdict(list)
     for it in items:
         t0 = time.perf_counter()
-        res = requests.get(f"{args.api}/api/documents/search", headers=h, params={"q": it["question"], "k": args.k}, timeout=120).json()
-        row = {"id": it["id"], "type": it["type"], "search_ms": (time.perf_counter() - t0) * 1000}
+        params = {"q": it["question"], "k": args.k, **({"channel": args.channel} if args.channel else {})}
+        res = requests.get(f"{args.api}/api/documents/search", headers=h, params=params, timeout=120).json()
+        if "passages" not in res:
+            print(f"{it['id']}: search failed: {str(res)[:160]}")
+            res = {"passages": [], "channels": [], "timings_ms": {}}
+        row = {"id": it["id"], "type": it["type"], "search_ms": (time.perf_counter() - t0) * 1000,
+               "channels": res.get("channels", []), "timings_ms": res.get("timings_ms", {})}
         if it.get("answerable", True) and it.get("expected"):
             row.update(retrieval_metrics(res["passages"], it["expected"], args.k))
 
+        msg = None
         if args.answers:
-            conv = requests.post(f"{args.api}/api/conversations", headers=h, timeout=30).json()["id"]
-            t1 = time.perf_counter()
-            msg = requests.post(f"{args.api}/api/conversations/{conv}/messages", headers=h,
-                                json={"content": it["question"]}, timeout=600).json()["payload"]
-            row["answer_ms"] = (time.perf_counter() - t1) * 1000
+            time.sleep(args.pace)
+            msg, row["answer_ms"] = ask(args.api, h, it["question"])
+            if msg is None:
+                row["answer_error"] = True
+        if msg is not None:
             cites = [c for st in msg["statements"] for c in st["citations"]]
             row["abstained"] = msg["insufficient_evidence"]
             row["abstention_correct"] = msg["insufficient_evidence"] == (not it.get("answerable", True))
@@ -109,9 +144,16 @@ def main() -> None:
         "overall": {m: mean(m, rows) for m in ("recall", "precision", "mrr", "citation_page_accuracy",
                                                "abstention_correct", "statements_removed")},
         "search_ms_p50": round(statistics.median(r["search_ms"] for r in rows), 1),
-        "answer_ms_p50": round(statistics.median(r["answer_ms"] for r in rows), 1) if args.answers else None,
+        "answer_ms_p50": (round(statistics.median(r["answer_ms"] for r in rows if r.get("answer_ms")), 1)
+                          if any(r.get("answer_ms") for r in rows) else None),
+        "answer_errors": sum(bool(r.get("answer_error")) for r in rows),
+        "channels_requested": args.channel or "all",
         "by_type": {t: {m: mean(m, rs) for m in ("recall", "mrr", "citation_page_accuracy", "abstention_correct")}
                     for t, rs in by_type.items()},
+        # which retrieval channels actually ran, so a run without working vectors can't pass for a full one
+        "channel_runs": {c: sum(c in r["channels"] for r in rows) for c in ("fulltext", "vector", "vector_local", "identifier")},
+        "server_ms_p50": {key: round(statistics.median(vals), 1) for key in ("fulltext", "embed", "vector", "vector_local")
+                          if (vals := [r["timings_ms"][key] for r in rows if key in r["timings_ms"]])},
     }
     args.out.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
@@ -119,6 +161,9 @@ def main() -> None:
     (args.out / f"{stamp}-summary.json").write_text(json.dumps(summary, indent=2))
     (args.out / f"{stamp}-summary.md").write_text(summary_markdown(summary))
     print(json.dumps(summary, indent=2))
+    if summary["channel_runs"]["vector"] < len(rows):
+        print(f"\nNOTE: the primary vector channel ran for only {summary['channel_runs']['vector']} of {len(rows)} "
+              "questions (embedding key, quota or missing vectors). These numbers are mostly keyword search.")
 
 
 if __name__ == "__main__":

@@ -23,6 +23,8 @@ CONFIGS: list[tuple[str, dict]] = [
     ("vector only", {"channel": ["vector"]}),
     ("backup vector only", {"channel": ["vector_local"]}),
     ("full-text + vector", {"channel": ["fulltext", "vector"]}),
+    ("full-text + identifier", {"channel": ["fulltext", "identifier"]}),
+    ("full-text + backup vector + identifier", {"channel": ["fulltext", "vector_local", "identifier"]}),
     ("all channels (default)", {}),
     ("all, identifier weight 2", {"identifier_weight": 2.0}),
     ("all, RRF k=20", {"rrf_k": 20}),
@@ -57,6 +59,9 @@ def main() -> None:
             t0 = time.perf_counter()
             res = requests.get(f"{args.api}/api/documents/search", headers=h, timeout=120,
                                params={"q": it["question"], "k": args.k, **params}).json()
+            if "passages" not in res:  # count a failed search as a miss rather than stopping the run
+                print(f"  {it['id']}: search failed: {str(res)[:160]}")
+                res = {"passages": []}
             ms.append((time.perf_counter() - t0) * 1000)
             reranker_seen |= "rerank" in res.get("timings_ms", {})
             m = retrieval_metrics(res["passages"], it["expected"], args.k)
